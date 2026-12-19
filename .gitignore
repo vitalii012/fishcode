@@ -4,3 +4,6 @@ fishcode.exe
 
 # Directory for release builds.
 releases/
+
+# Directory for local test files.
+testfiles/
