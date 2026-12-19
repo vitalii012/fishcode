@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path"
+	"path/filepath"
 
 	"golang.org/x/term"
 
@@ -38,7 +40,7 @@ func main() {
 	var cmd command
 
 	if cmd, err = parseCommand(os.Args); err != nil {
-		fmt.Fprintln(os.Stderr, err.Error())
+		fmt.Fprintf(os.Stderr, "Error: %s!\n", err.Error())
 		os.Exit(1)
 	}
 
@@ -53,7 +55,7 @@ func main() {
 		fmt.Println("Note: use fishcode <command> [-h] to see sub-command manuals.")
 		return
 	}
-
+	
 	var in io.InputFile
 
 	if in, err = io.OpenInputFile(cmd.input); err != nil {
@@ -65,13 +67,13 @@ func main() {
 	var pwdData []byte
 
 	if cmd.mode == "lock" {
-		if pwdData, err = readPassword(false); err != nil {
-			fmt.Fprintf(os.Stderr, "\r%s\n", err.Error())
+		if pwdData, err = readPassword(true); err != nil {
+			fmt.Fprintf(os.Stderr, "\rError: %s!\n", err.Error())
 			os.Exit(2)
 		}
 	} else {
-		if pwdData, err = readPassword(true); err != nil {
-			fmt.Fprintf(os.Stderr, "\r%s\n", err.Error())
+		if pwdData, err = readPassword(false); err != nil {
+			fmt.Fprintf(os.Stderr, "\rError: %s!\n", err.Error())
 			os.Exit(3)
 		}
 	}
@@ -96,6 +98,7 @@ func main() {
 		key.Generate(pwd)
 
 		if err = out.StoreSalt(key.GetSalt()); err != nil {
+			out.Cleanup()
 			panic(err)
 		}
 	} else {
@@ -111,6 +114,7 @@ func main() {
 	defer cip.Cleanup()
 
 	if cip, err = crypto.InitCipher(pwd, &key); err != nil {
+		out.Cleanup()
 		panic(err)
 	}
 
@@ -137,6 +141,7 @@ func main() {
 			msg.block = make([]byte, chunkSize)
 
 			if err = in.Read(msg.block); err != nil {
+				out.Cleanup()
 				panic(err)
 			}
 
@@ -169,8 +174,9 @@ func main() {
 				msg.block = cip.Lock(msg.block)
 			} else {
 				if msg.block, err = cip.Unlock(msg.block); err != nil {
+					out.Cleanup()
 					fmt.Fprintf(os.Stderr, "\rError: invalid password or corrupted input file!\n")
-					os.Exit(2)
+					os.Exit(4)
 				}
 			}
 
@@ -189,8 +195,8 @@ func main() {
 	stsText := fmt.Sprintf(
 		"\r%s: %s \u2192 %s: %d%%",
 		sts.job,
-		cmd.input,
-		cmd.output,
+		path.Base(cmd.input),
+		path.Base(cmd.output),
 		sts.percent,
 	)
 
@@ -198,6 +204,7 @@ func main() {
 
 	for msg := range cipherChan {
 		if err := out.Write(msg.block); err != nil {
+			out.Cleanup()
 			panic(err)
 		}
 
@@ -209,8 +216,8 @@ func main() {
 			stsText = fmt.Sprintf(
 				"\r%s: %s \u2192 %s: %d%%",
 				sts.job,
-				cmd.input,
-				cmd.output,
+				path.Base(cmd.input),
+				path.Base(cmd.output),
 				sts.percent,
 			)
 
@@ -219,6 +226,7 @@ func main() {
 	}
 
 	if err = out.Sync(); err != nil {
+		out.Cleanup()
 		panic(err)
 	}
 
@@ -267,6 +275,22 @@ func parseCommand(words []string) (command, error) {
 
 	if cmd.mode != "help" && cmd.input == "" {
 		return command{"", "", cmd.mode}, errors.New("input file was not specified")
+	}
+	
+	var err error
+	
+	if cmd.input, err = filepath.Abs(cmd.input); err != nil {
+		return cmd, err
+	}
+	
+	if cmd.output, err = filepath.Abs(cmd.output); err != nil {
+		return cmd, err
+	}
+	
+	if cmd.input, err = filepath.EvalSymlinks(cmd.input); err == nil {
+		if cmd.input == cmd.output {
+			return cmd, errors.New("input and output file paths are equivalent")
+		}
 	}
 
 	return cmd, nil

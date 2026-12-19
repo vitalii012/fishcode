@@ -4,6 +4,7 @@ package io
 
 import (
 	"os"
+	"strings"
 )
 
 type InputFile struct {
@@ -17,16 +18,16 @@ type OutputFile struct {
 	handle *os.File
 }
 
-func OpenInputFile(path string) (in InputFile, err error) {
-	in.path = path
+func OpenInputFile(filePath string) (in InputFile, err error) {
+	in.path = filePath
 
-	if in.handle, err = os.Open(path); err != nil {
-		return InputFile{path: path, handle: nil}, err
+	if in.handle, err = os.Open(filePath); err != nil {
+		return InputFile{path: filePath, handle: nil}, err
 	}
 
 	if in.info, err = in.handle.Stat(); err != nil {
 		in.Close()
-		return InputFile{path: path, handle: nil}, err
+		return InputFile{path: filePath, handle: nil}, err
 	}
 
 	return in, nil
@@ -58,11 +59,11 @@ func (in *InputFile) Read(block []byte) (err error) {
 	return nil
 }
 
-func CreateOutputFile(path string) (out OutputFile, err error) {
-	out.path = path
+func CreateOutputFile(filePath string) (out OutputFile, err error) {
+	out.path = strings.Join([]string{filePath, "tmp"}, ".")
 
-	if out.handle, err = os.Create(path); err != nil {
-		return OutputFile{path: path, handle: nil}, err
+	if out.handle, err = os.Create(out.path); err != nil {
+		return OutputFile{path: filePath, handle: nil}, err
 	}
 
 	return out, nil
@@ -70,6 +71,16 @@ func CreateOutputFile(path string) (out OutputFile, err error) {
 
 func (out *OutputFile) Close() {
 	if err := out.handle.Close(); err != nil {
+		panic(err)
+	}
+	
+	if err := os.Rename(out.path, strings.TrimSuffix(out.path, ".tmp")); err != nil {
+		panic(err)
+	}
+}
+
+func (out *OutputFile) Cleanup() {
+	if err := os.Remove(out.path); err != nil {
 		panic(err)
 	}
 }
