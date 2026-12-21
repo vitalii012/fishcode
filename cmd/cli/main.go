@@ -55,7 +55,7 @@ func main() {
 		fmt.Println("Note: use fishcode <command> [-h] to see sub-command manuals.")
 		return
 	}
-	
+
 	var in io.InputFile
 
 	if in, err = io.OpenInputFile(cmd.input); err != nil {
@@ -248,6 +248,10 @@ func parseCommand(words []string) (command, error) {
 
 	cmd.mode = words[1]
 
+	if len(words) > 6 {
+		return command{"", "", cmd.mode}, errors.New("too many arguments")
+	}
+
 	switch words[1] {
 	case "lock":
 		fset := flag.NewFlagSet("lock", flag.ExitOnError)
@@ -263,31 +267,33 @@ func parseCommand(words []string) (command, error) {
 		fset.Parse(words[2:])
 	case "help":
 		if len(words) > 2 {
-			return cmd, errors.New("too many arguments")
+			return command{"", "", cmd.mode}, errors.New("too many arguments")
 		}
+
+		return cmd, nil
 	default:
 		return command{}, errors.New("invalid command")
 	}
 
-	if len(words) > 6 {
-		return command{"", "", cmd.mode}, errors.New("too many arguments")
-	}
-
-	if cmd.mode != "help" && cmd.input == "" {
+	if cmd.input == "" {
 		return command{"", "", cmd.mode}, errors.New("input file was not specified")
 	}
-	
+
 	var err error
-	
+
 	if cmd.input, err = filepath.Abs(cmd.input); err != nil {
 		return cmd, err
 	}
-	
+
 	if cmd.output, err = filepath.Abs(cmd.output); err != nil {
 		return cmd, err
 	}
-	
-	if cmd.input, err = filepath.EvalSymlinks(cmd.input); err == nil {
+
+	var symlink string
+
+	if symlink, err = filepath.EvalSymlinks(cmd.input); err == nil {
+		cmd.input = symlink
+
 		if cmd.input == cmd.output {
 			return cmd, errors.New("input and output file paths are equivalent")
 		}

@@ -73,7 +73,7 @@ func (out *OutputFile) Close() {
 	if err := out.handle.Close(); err != nil {
 		panic(err)
 	}
-	
+
 	if err := os.Rename(out.path, strings.TrimSuffix(out.path, ".tmp")); err != nil {
 		panic(err)
 	}
