@@ -43,14 +43,6 @@ func (in *InputFile) GetSize() int64 {
 	return in.info.Size()
 }
 
-func (in *InputFile) LoadSalt(salt []byte) (err error) {
-	if _, err = in.handle.Read(salt); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func (in *InputFile) Read(block []byte) (err error) {
 	if _, err = in.handle.Read(block); err != nil {
 		return err
@@ -80,17 +72,13 @@ func (out *OutputFile) Close() {
 }
 
 func (out *OutputFile) Cleanup() {
+	if err := out.handle.Close(); err != nil {
+		panic(err)
+	}
+	
 	if err := os.Remove(out.path); err != nil {
 		panic(err)
 	}
-}
-
-func (out *OutputFile) StoreSalt(salt []byte) (err error) {
-	if _, err = out.handle.Write(salt); err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func (out *OutputFile) Sync() (err error) {

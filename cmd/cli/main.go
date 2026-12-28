@@ -97,14 +97,14 @@ func main() {
 	if cmd.mode == "lock" {
 		key.Generate(pwd)
 
-		if err = out.StoreSalt(key.GetSalt()); err != nil {
+		if err = out.Write(key.GetSalt()); err != nil {
 			out.Cleanup()
 			panic(err)
 		}
 	} else {
 		var salt [32]byte
 
-		in.LoadSalt(salt[:])
+		in.Read(salt[:])
 
 		key.Derive(pwd, salt)
 	}
